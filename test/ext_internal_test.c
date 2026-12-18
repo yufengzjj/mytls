@@ -73,6 +73,7 @@ static EXT_LIST ext_list[] = {
     EXT_ENTRY(certificate_authorities),
     EXT_ENTRY(application_settings),
     EXT_ENTRY(encrypted_client_hello),
+    EXT_ENTRY(trust_anchors),
     EXT_ENTRY(padding),
     EXT_ENTRY(psk),
     EXT_END(num_builtins)

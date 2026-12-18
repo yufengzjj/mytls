@@ -390,6 +390,14 @@ EXT_RETURN tls_construct_ctos_sig_algs(SSL_CONNECTION *s, WPACKET *pkt,
          */
         const SSL_FP_PROFILE *fp = ossl_ssl_fp(s);
 
+        if ((fp->flags & SSL_FP_SIGALG_GREASE) != 0
+                && !WPACKET_put_bytes_u16(pkt,
+                                          ossl_ssl_grease_value(s,
+                                                        SSL_GREASE_SIGALG))) {
+            SSLfatal(s, SSL_AD_INTERNAL_ERROR, ERR_R_INTERNAL_ERROR);
+            return EXT_RETURN_FAIL;
+        }
+
         for (i = 0; i < fp->sigalgs_len; i++) {
             if (!WPACKET_put_bytes_u16(pkt, fp->sigalgs[i])) {
                 SSLfatal(s, SSL_AD_INTERNAL_ERROR, ERR_R_INTERNAL_ERROR);
@@ -1250,6 +1258,31 @@ int tls_parse_stoc_alps(SSL_CONNECTION *s, PACKET *pkt, unsigned int context,
 
     s->ext.alps_negotiated = 1;
     return 1;
+}
+
+/*
+ * TLS Trust Anchors (draft-ietf-tls-trust-anchors). The body is a fixed list of
+ * trust anchor IDs that Chrome ships with; we send it verbatim from the
+ * profile, because a server that knows the extension can use the set to tell
+ * one client build from another.
+ */
+EXT_RETURN tls_construct_ctos_trust_anchors(SSL_CONNECTION *s, WPACKET *pkt,
+                                            unsigned int context, X509 *x,
+                                            size_t chainidx)
+{
+    const SSL_FP_PROFILE *fp = ossl_ssl_fp(s);
+
+    if (fp->trust_anchors == NULL || fp->trust_anchors_len == 0)
+        return EXT_RETURN_NOT_SENT;
+
+    if (!WPACKET_put_bytes_u16(pkt, TLSEXT_TYPE_trust_anchors)
+            || !WPACKET_sub_memcpy_u16(pkt, fp->trust_anchors,
+                                       fp->trust_anchors_len)) {
+        SSLfatal(s, SSL_AD_INTERNAL_ERROR, ERR_R_INTERNAL_ERROR);
+        return EXT_RETURN_FAIL;
+    }
+
+    return EXT_RETURN_SENT;
 }
 
 /*

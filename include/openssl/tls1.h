@@ -163,6 +163,9 @@ extern "C" {
 /* draft-vvv-tls-alps: Application-Layer Protocol Settings */
 # define TLSEXT_TYPE_application_settings        0x44cd
 
+/* draft-ietf-tls-trust-anchors: TLS Trust Anchors */
+# define TLSEXT_TYPE_trust_anchors               0xca34
+
 /* draft-ietf-tls-esni: Encrypted ClientHello */
 # define TLSEXT_TYPE_encrypted_client_hello      0xfe0d
 

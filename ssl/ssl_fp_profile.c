@@ -33,7 +33,8 @@ static int fp_apply_ssl(SSL *s, const SSL_FP_PROFILE *prof);
  * signature_algorithms exactly as Chrome advertises it. Order is significant:
  * unlike the cipher and extension lists, JA4 hashes these in wire order.
  * 0x0904..0x0906 are ML-DSA-44/65/87 (draft-ietf-tls-mldsa), which we cannot
- * verify - see tls_construct_ctos_sig_algs().
+ * verify - see tls_construct_ctos_sig_algs(). A profile with
+ * SSL_FP_SIGALG_GREASE leads the list with a GREASE value drawn per connection.
  */
 static const uint16_t chrome_sigalgs[] = {
     0x0904, 0x0905, 0x0906,
@@ -48,16 +49,18 @@ static const uint16_t chrome_sigalgs[] = {
 };
 
 /*
- * Chrome 149 on Android. It differs from the desktop capture in exactly one
- * place - the three ML-DSA codepoints are absent - and in nothing else: same
- * fifteen cipher suites, same sixteen extensions, same groups including the
- * hybrid, same versions, same brotli. The HTTP/2 layer is identical too, down
- * to the akamai hash.
+ * Chrome 149 on Android. It differs from the Chrome 140 desktop capture in
+ * exactly one place - the three ML-DSA codepoints are absent - and in nothing
+ * else: same fifteen cipher suites, same sixteen extensions, same groups
+ * including the hybrid, same versions, same brotli. The HTTP/2 layer is
+ * identical too, down to the akamai hash.
  *
  * Whether that difference belongs to the platform or to the version is not
  * established: the desktop capture is Chrome 140 and this one Chrome 149, so
  * the two are confounded. Settling it would need a Chrome 149 desktop capture.
- * What is written here is the capture, not a theory about its cause.
+ * What is written here is the capture, not a theory about its cause. It is
+ * older than the Chrome 159 desktop profile, so it carries neither the
+ * signature_algorithms GREASE nor trust_anchors.
  */
 static const uint16_t chrome_android_sigalgs[] = {
     TLSEXT_SIGALG_ecdsa_secp256r1_sha256,
@@ -149,6 +152,42 @@ static const uint16_t chrome_cert_comp[] = { TLSEXT_comp_cert_brotli };
 static const uint16_t ios_cert_comp[] = { TLSEXT_comp_cert_zlib };
 
 /*
+ * trust_anchors (0xca34) from Chrome 159 on Windows: the two-byte list length
+ * followed by 28 trust anchor IDs, each prefixed by its one-byte length.
+ */
+static const unsigned char chrome_trust_anchors[] = {
+    0x00, 0xb8,
+    0x05, 0x82, 0xdf, 0x13, 0x02, 0x01,
+    0x05, 0x82, 0xdf, 0x13, 0x02, 0x06,
+    0x05, 0x82, 0xdf, 0x13, 0x02, 0x0d,
+    0x05, 0x82, 0xdf, 0x13, 0x02, 0x0e,
+    0x05, 0x82, 0xdf, 0x13, 0x02, 0x0f,
+    0x05, 0x82, 0xdf, 0x13, 0x02, 0x12,
+    0x05, 0x82, 0xdf, 0x13, 0x02, 0x13,
+    0x05, 0x82, 0xdf, 0x13, 0x02, 0x14,
+    0x08, 0x83, 0x9a, 0x64, 0x8c, 0x9b, 0x2d, 0x01, 0x07,
+    0x08, 0x83, 0x9a, 0x64, 0x8c, 0x9b, 0x2d, 0x01, 0x08,
+    0x08, 0x83, 0x9a, 0x64, 0x8c, 0x9b, 0x2d, 0x01, 0x09,
+    0x08, 0x83, 0x9a, 0x64, 0x8c, 0x9b, 0x2d, 0x01, 0x0a,
+    0x08, 0x83, 0x9a, 0x64, 0x8c, 0x9b, 0x2d, 0x01, 0x0b,
+    0x08, 0x83, 0x9a, 0x64, 0x8c, 0x9b, 0x2d, 0x01, 0x0c,
+    0x08, 0x83, 0x9a, 0x64, 0x8c, 0x9b, 0x2d, 0x01, 0x0d,
+    0x08, 0x83, 0x9a, 0x64, 0x8c, 0x9b, 0x2d, 0x01, 0x12,
+    0x08, 0x83, 0x9a, 0x64, 0x8c, 0x9b, 0x2d, 0x01, 0x13,
+    0x04, 0xd6, 0x79, 0x09, 0x01,
+    0x04, 0xd6, 0x79, 0x09, 0x04,
+    0x04, 0xd6, 0x79, 0x09, 0x05,
+    0x04, 0xd6, 0x79, 0x09, 0x06,
+    0x04, 0xd6, 0x79, 0x09, 0x07,
+    0x04, 0xd6, 0x79, 0x09, 0x08,
+    0x04, 0xd6, 0x79, 0x09, 0x0a,
+    0x04, 0xd6, 0x79, 0x09, 0x0b,
+    0x04, 0xd6, 0x79, 0x09, 0x0c,
+    0x04, 0xd6, 0x79, 0x09, 0x0d,
+    0x04, 0xd6, 0x79, 0x09, 0x0f
+};
+
+/*
  * supported_groups. Chrome leads with the post-quantum hybrid; iOS 16 and 18
  * offer four plain curves and no hybrid, but do still offer P-521, which
  * Chrome dropped. iOS 26 has the hybrid too - see ios26_groups.
@@ -234,20 +273,21 @@ static const SSL_FP_PROFILE fp_profile_chrome = {
      */
     2,
     chrome_groups, tls13_ciphers_common, chrome_ciphers,
+    chrome_trust_anchors, sizeof(chrome_trust_anchors),
     /*
      * No SSL_FP_PADDING: Chrome's ClientHello is far past 512 bytes anyway, so
      * the padding extension would never fire - saying so is clearer than
      * relying on that.
      */
     SSL_FP_GREASE | SSL_FP_SHUFFLE_EXTS | SSL_FP_ALPS | SSL_FP_ECH_GREASE
-    | SSL_FP_EMPTY_TICKET
+    | SSL_FP_EMPTY_TICKET | SSL_FP_SIGALG_GREASE
 };
 
 /*
- * Everything but the signature algorithms is shared with the desktop profile,
- * deliberately by reference rather than by copy: the two came from the same
- * Chromium, and a later capture that changes one of these lists should not
- * leave the other silently stale.
+ * Everything but the signature algorithms and trust_anchors is shared with the
+ * desktop profile, deliberately by reference rather than by copy: the two came
+ * from the same Chromium, and a later capture that changes one of these lists
+ * should not leave the other silently stale.
  */
 static const SSL_FP_PROFILE fp_profile_chrome_android = {
     "chrome_android",
@@ -256,6 +296,7 @@ static const SSL_FP_PROFILE fp_profile_chrome_android = {
     chrome_cert_comp, OSSL_NELEM(chrome_cert_comp),
     2,
     chrome_groups, tls13_ciphers_common, chrome_ciphers,
+    NULL, 0,
     SSL_FP_GREASE | SSL_FP_SHUFFLE_EXTS | SSL_FP_ALPS | SSL_FP_ECH_GREASE
     | SSL_FP_EMPTY_TICKET
 };
@@ -280,6 +321,7 @@ static const SSL_FP_PROFILE fp_profile_ios18 = {
     ios_cert_comp, OSSL_NELEM(ios_cert_comp),
     1,                                  /* X25519 only - no hybrid */
     ios_groups, tls13_ciphers_common, ios_ciphers,
+    NULL, 0,
     SSL_FP_GREASE | SSL_FP_PADDING
 };
 
@@ -297,6 +339,7 @@ static const SSL_FP_PROFILE fp_profile_ios16 = {
     ios_cert_comp, OSSL_NELEM(ios_cert_comp),
     1,
     ios_groups, tls13_ciphers_common, ios_ciphers,
+    NULL, 0,
     SSL_FP_GREASE | SSL_FP_PADDING
 };
 
@@ -324,6 +367,7 @@ static const SSL_FP_PROFILE fp_profile_ios26 = {
     ios_cert_comp, OSSL_NELEM(ios_cert_comp),
     2,                                  /* X25519MLKEM768 and X25519 */
     ios26_groups, ios26_tls13_ciphers, ios_ciphers,
+    NULL, 0,
     SSL_FP_GREASE
 };
 
@@ -354,6 +398,7 @@ static const SSL_FP_PROFILE fp_profile_stock = {
     NULL, 0,                            /* compress_certificate */
     1,                                  /* one key_share, as upstream sends */
     NULL, NULL, NULL,                   /* groups, TLSv1.3 and TLSv1.2 ciphers */
+    NULL, 0,                            /* trust_anchors */
     SSL_FP_STOCK | SSL_FP_ALLOW_RESUME | SSL_FP_EMPTY_TICKET
 };
 

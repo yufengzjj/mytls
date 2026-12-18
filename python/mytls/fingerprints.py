@@ -175,7 +175,8 @@ def _ja4_lists(ch: dict, *, count_padding: bool) -> tuple[str, str]:
     ciphers = sorted(f"{c:04x}" for c in ch["ciphers"] if c not in GREASE)
     exts = sorted(f"{t:04x}" for t, _ in ch["extensions"]
                   if t not in GREASE and t not in skip)
-    sigalgs = [f"{s:04x}" for s in _u16s(_body(ch, SIG_ALGS), 2)]
+    sigalgs = [f"{s:04x}" for s in _u16s(_body(ch, SIG_ALGS), 2)
+               if s not in GREASE]
     return ",".join(ciphers), ",".join(exts) + "_" + ",".join(sigalgs)
 
 

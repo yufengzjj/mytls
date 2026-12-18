@@ -703,6 +703,7 @@ typedef enum tlsext_index_en {
     TLSEXT_IDX_certificate_authorities,
     TLSEXT_IDX_application_settings,
     TLSEXT_IDX_encrypted_client_hello,
+    TLSEXT_IDX_trust_anchors,
     TLSEXT_IDX_padding,
     TLSEXT_IDX_psk,
     /* Dummy index - must always be the last entry */
@@ -721,6 +722,7 @@ typedef enum ssl_grease_index_en {
     SSL_GREASE_EXTENSION2,
     SSL_GREASE_VERSION,
     SSL_GREASE_TICKET_EXT,
+    SSL_GREASE_SIGALG,
     /* Dummy index - must always be the last entry */
     SSL_GREASE_LAST
 } SSL_GREASE_INDEX;
@@ -770,6 +772,7 @@ typedef enum ssl_grease_index_en {
  * red and stops being a regression net.
  */
 # define SSL_FP_STOCK           0x0080  /* upstream behaviour, no fingerprint */
+# define SSL_FP_SIGALG_GREASE   0x0100  /* lead signature_algorithms with GREASE */
 
 /*
  * SSL_FP_EMPTY_TICKET is the one bit above with a public override, because it
@@ -809,6 +812,12 @@ typedef struct ssl_fp_profile_st {
     const char *groups;
     const char *tls13_ciphers;
     const char *ciphers;
+    /*
+     * Body of the trust_anchors extension (0xca34), including the two-byte
+     * list length that opens it, or NULL if the profile does not send it.
+     */
+    const unsigned char *trust_anchors;
+    size_t trust_anchors_len;
     unsigned int flags;
 } SSL_FP_PROFILE;
 

@@ -1662,8 +1662,8 @@ def canonical_client_hello(raw: bytes, *, keep_record_version: bool = True,
                     wipe(p, p + 2, "GREASE key_share group")
                 wipe(p + 4, p + 4 + klen, "key_share key")
                 p += 4 + klen
-        elif etype in (0x000a, 0x002b):            # groups, supported_versions
-            p = body + (2 if etype == 0x000a else 1)
+        elif etype in (0x000a, 0x000d, 0x002b):    # groups, sigalgs, versions
+            p = body + (1 if etype == 0x002b else 2)
             while p + 2 <= body + elen:
                 if int.from_bytes(b[p:p + 2], "big") in GREASE:
                     wipe(p, p + 2, "GREASE codepoint")
@@ -3505,6 +3505,11 @@ def _grease_positions(ch: bytes) -> dict[str, list[str]]:
                 value = int.from_bytes(body[i:i + 2], "big")
                 if value in GREASE:
                     add("supported_groups", value)
+        elif etype == 0x000d:                        # signature_algorithms
+            for i in range(2, len(body) - 1, 2):
+                value = int.from_bytes(body[i:i + 2], "big")
+                if value in GREASE:
+                    add("signature_algorithms", value)
         elif etype == 0x002b:                        # supported_versions
             for i in range(1, len(body) - 1, 2):
                 value = int.from_bytes(body[i:i + 2], "big")

@@ -440,6 +440,16 @@ static const EXTENSION_DEFINITION ext_defs[] = {
         tls_construct_ctos_ech, NULL
     },
     {
+        /*
+         * TLS Trust Anchors, sent by Chrome to advertise which roots it
+         * trusts. Client-only and informational; a server that does not know
+         * it ignores it.
+         */
+        TLSEXT_TYPE_trust_anchors,
+        SSL_EXT_CLIENT_HELLO,
+        NULL, NULL, NULL, NULL, tls_construct_ctos_trust_anchors, NULL
+    },
+    {
         /* Must be immediately before pre_shared_key */
         TLSEXT_TYPE_padding,
         SSL_EXT_CLIENT_HELLO,
@@ -478,10 +488,11 @@ unsigned int ossl_get_extension_type(size_t idx)
  * upstream's own tests read back and compare against.
  *
  * Kept as a permutation rather than a second table so that there is still only
- * one place an extension is defined. `application_settings` and
- * `encrypted_client_hello` do not exist upstream and are never sent under
- * `stock`; they sit where this fork puts them, just before padding. padding and
- * psk stay last in both orders, which the construction loop relies on.
+ * one place an extension is defined. `application_settings`,
+ * `encrypted_client_hello` and `trust_anchors` do not exist upstream and are
+ * never sent under `stock`; they sit where this fork puts them, just before
+ * padding. padding and psk stay last in both orders, which the construction
+ * loop relies on.
  */
 static const unsigned char stock_ext_order[TLSEXT_IDX_num_builtins] = {
     TLSEXT_IDX_renegotiate, TLSEXT_IDX_server_name,
@@ -498,8 +509,8 @@ static const unsigned char stock_ext_order[TLSEXT_IDX_num_builtins] = {
     TLSEXT_IDX_cookie, TLSEXT_IDX_cryptopro_bug,
     TLSEXT_IDX_compress_certificate, TLSEXT_IDX_early_data,
     TLSEXT_IDX_certificate_authorities, TLSEXT_IDX_application_settings,
-    TLSEXT_IDX_encrypted_client_hello, TLSEXT_IDX_padding,
-    TLSEXT_IDX_psk
+    TLSEXT_IDX_encrypted_client_hello, TLSEXT_IDX_trust_anchors,
+    TLSEXT_IDX_padding, TLSEXT_IDX_psk
 };
 
 /* Check whether an extension's context matches the current context */
